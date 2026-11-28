@@ -117,5 +117,6 @@ npm run build
 See the [API contract](docs/api-contract.md),
 [database details](docs/schema-integration.md),
 [architecture](docs/architecture.md), and [contribution guide](CONTRIBUTING.md).
+Teammates picking up remaining sections: start with [docs/handoff.md](docs/handoff.md).
 Older Task 3 checklist files predate the current schema. Use these linked documents
 for the current setup and API.
