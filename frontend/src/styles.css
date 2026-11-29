@@ -45,6 +45,11 @@ th { background: #f1f3f5; color: #65717e; font-size: 10px; text-transform: upper
 td { padding: 16px 10px; border-bottom: 1px solid #edf0f3; }
 td:last-child { white-space: nowrap; }
 tr:last-child td { border-bottom: 0; }
+.card-list { padding: 14px 16px; }
+.card-entry { font-size: 12px; padding: 8px 0; border-bottom: 1px solid #f0f2f4; }
+.card-entry:last-child { border-bottom: 0; }
+.card-entry strong { font-weight: bold; margin-right: 6px; color: #4c5a67; }
+.card-entry small { display: inline; color: #9ca6b0; margin-left: 4px; font-weight: normal; }
 .filters { display: flex; align-items: end; gap: 14px; margin-bottom: 22px; }
 label { display: flex; flex-direction: column; gap: 7px; color: #65717e; font-size: 12px; }
 .filters label:first-child { flex: 2; }

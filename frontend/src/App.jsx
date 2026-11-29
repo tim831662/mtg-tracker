@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, Route, Routes, useLocation } from 'react-router-dom';
-import { getDecks } from './api.js';
+import { getDecks, getDeckDetail, getTournaments, getTournamentDetail, getMatchupWinRates } from './api.js';
 import { sampleDecks, sampleEvents, sampleMeta } from './sampleData.js';
 
 const screens = [
@@ -16,12 +16,41 @@ function Panel({ title, note, children }) {
 }
 
 function Dashboard() {
+  const [stats, setStats] = useState({ tournaments: 48, decks: 1284 });
+  const [recentTournaments, setRecentTournaments] = useState(sampleEvents);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    
+    Promise.all([
+      getTournaments({ signal: controller.signal }),
+      getDecks({ signal: controller.signal }),
+    ])
+      .then(([tournamentsData, decksData]) => {
+        if (!active) return;
+        setRecentTournaments(tournamentsData.items.slice(0, 5).map(t => [t.name, t.date, t.player_count]));
+        setStats({ tournaments: tournamentsData.total, decks: decksData.total });
+        setError('');
+      })
+      .catch(err => {
+        if (!active) return;
+        setError(err.message);
+      })
+      .finally(() => { if (active) setLoading(false); clearTimeout(timeout); });
+
+    return () => { active = false; clearTimeout(timeout); controller.abort(); };
+  }, []);
+
   return <>
     <h1>Dashboard</h1>
     <p className="subtitle">Overview of recent tournament activity and the competitive metagame.</p>
-    <p className="notice">Layout preview: all dashboard numbers below are sample data.</p>
+    {error && <p className="notice">Backend connection issue: {error}. Showing sample data.</p>}
     <div className="summary-grid">
-      {[["Tournaments", '48', 'Recent tracked events'], ['Decklists', '1,284', 'From tournament entries'], ['Matches', '3,820', 'With recorded results']].map(([label, value, hint]) =>
+      {[["Tournaments", String(stats.tournaments), 'Recent tracked events'], ['Decklists', String(stats.decks), 'From tournament entries'], ['Matches', '—', 'With recorded results']].map(([label, value, hint]) =>
         <section className="summary" key={label}><h2>{label}</h2><strong>{value}</strong><p>{hint}</p></section>,
       )}
     </div>
@@ -33,7 +62,7 @@ function Dashboard() {
       </Panel>
       <Panel title="Recent tournaments" note={<Link to="/tournaments">View tournaments →</Link>}>
         <div className="table-scroll"><table><thead><tr><th>Tournament</th><th>Date</th><th>Players</th></tr></thead>
-          <tbody>{sampleEvents.map(([name, date, players]) => <tr key={name}><td>{name}</td><td>{date}</td><td>{players}</td></tr>)}</tbody>
+          <tbody>{recentTournaments.map(([name, date, players]) => <tr key={name}><td>{name}</td><td>{date}</td><td>{players}</td></tr>)}</tbody>
         </table></div>
       </Panel>
     </div>
@@ -106,21 +135,197 @@ function DeckBrowser() {
 
 function DeckDetails() {
   const { state } = useLocation();
+  const deckId = window.location.pathname.split('/')[2];
+  const [detail, setDetail] = useState(null);
+  const [loading, setLoading] = useState(!state?.deck);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (state?.deck) return;
+    
+    const controller = new AbortController();
+    let active = true;
+    const timeout = setTimeout(() => controller.abort(), 8000);
+
+    getDeckDetail(deckId, { signal: controller.signal })
+      .then(data => { if (active) setDetail(data); })
+      .catch(err => { if (active) setError(err.message); })
+      .finally(() => { if (active) setLoading(false); clearTimeout(timeout); });
+
+    return () => { active = false; clearTimeout(timeout); controller.abort(); };
+  }, [deckId, state?.deck]);
+
+  const deck = detail || state?.deck;
+  const cards = detail?.cards || [];
+  const appearances = detail?.appearances || [];
+  const maindeckSize = detail?.maindeck_size || cards.filter(c => c.zone === 'main').reduce((sum, c) => sum + c.quantity, 0);
+  const sideboardSize = detail?.sideboard_size || cards.filter(c => c.zone === 'sideboard').reduce((sum, c) => sum + c.quantity, 0);
+
   return <>
     <Link to="/decks">← Back to deck browser</Link>
-    <h1>{state?.deck?.name || 'Deck Details'}</h1>
-    <p className="subtitle">{state?.deck ? `${state.deck.format} · ${state.deck.archetype || 'Unclassified'}${state.sample ? ' · Sample deck' : ''}` : 'Select a deck in the browser to preview its name and format.'}</p>
-    <Panel title="Deck details — coming later"><p className="empty">Main deck, sideboard, and tournament appearances will go here. This screen is a navigation placeholder for now.</p></Panel>
+    <h1>{deck?.name || 'Deck Details'}</h1>
+    <p className="subtitle">{deck ? `${deck.format} · ${deck.archetype || 'Unclassified'}${state?.sample ? ' · Sample deck' : ''}` : 'Select a deck in the browser to preview its details.'}</p>
+    
+    {loading && <p className="notice" role="status">Loading deck details…</p>}
+    {error && <p className="notice">Error loading deck: {error}</p>}
+
+    {deck && <>
+      <div className="two-columns">
+        <Panel title="Maindeck" note={`${maindeckSize} cards`}>
+          <div className="card-list">
+            {cards.filter(c => c.zone === 'main').length > 0 ? (
+              cards.filter(c => c.zone === 'main').map((card, idx) => (
+                <div key={idx} className="card-entry">
+                  <strong>{card.quantity}x</strong> {card.name} {card.mana_cost && <small>{card.mana_cost}</small>}
+                </div>
+              ))
+            ) : (
+              <p className="empty">No main deck cards loaded.</p>
+            )}
+          </div>
+        </Panel>
+
+        <Panel title="Sideboard" note={`${sideboardSize} cards`}>
+          <div className="card-list">
+            {cards.filter(c => c.zone === 'sideboard').length > 0 ? (
+              cards.filter(c => c.zone === 'sideboard').map((card, idx) => (
+                <div key={idx} className="card-entry">
+                  <strong>{card.quantity}x</strong> {card.name} {card.mana_cost && <small>{card.mana_cost}</small>}
+                </div>
+              ))
+            ) : (
+              <p className="empty">No sideboard cards.</p>
+            )}
+          </div>
+        </Panel>
+      </div>
+
+      <Panel title="Tournament Appearances" note={`${appearances.length} events`}>
+        {appearances.length > 0 ? (
+          <div className="table-scroll"><table>
+            <thead><tr><th>Tournament</th><th>Date</th><th>Player</th><th>Placement</th></tr></thead>
+            <tbody>{appearances.map((app, idx) => (
+              <tr key={idx}>
+                <td><Link to={`/tournaments`}>{app.tournament_name}</Link></td>
+                <td>{app.tournament_date}</td>
+                <td>{app.player_name}</td>
+                <td>{app.final_placement || '—'}</td>
+              </tr>
+            ))}</tbody>
+          </table></div>
+        ) : (
+          <p className="empty">No tournament appearances recorded.</p>
+        )}
+      </Panel>
+    </>}
   </>;
 }
 
 function Statistics() {
+  const [tournaments, setTournaments] = useState([]);
+  const [selectedTournament, setSelectedTournament] = useState('');
+  const [standings, setStandings] = useState([]);
+  const [matchups, setMatchups] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    setLoading(true);
+
+    getTournaments({ signal: controller.signal })
+      .then(data => {
+        if (!active) return;
+        setTournaments(data.items);
+        if (data.items.length > 0) setSelectedTournament(data.items[0].id);
+      })
+      .catch(err => { if (!active) return; setError(err.message); })
+      .finally(() => { if (active) setLoading(false); clearTimeout(timeout); });
+
+    return () => { active = false; clearTimeout(timeout); controller.abort(); };
+  }, []);
+
+  useEffect(() => {
+    if (!selectedTournament) return;
+
+    const controller = new AbortController();
+    let active = true;
+    const timeout = setTimeout(() => controller.abort(), 8000);
+
+    Promise.all([
+      getTournamentDetail(selectedTournament, { signal: controller.signal }),
+      getMatchupWinRates({ tournamentId: selectedTournament, signal: controller.signal }),
+    ])
+      .then(([tournamentData, matchupData]) => {
+        if (!active) return;
+        setStandings(tournamentData.standings || []);
+        setMatchups(matchupData.items || []);
+      })
+      .catch(err => {
+        if (!active) return;
+        setError(err.message);
+        setStandings([]);
+        setMatchups([]);
+      })
+      .finally(() => clearTimeout(timeout));
+
+    return () => { active = false; clearTimeout(timeout); controller.abort(); };
+  }, [selectedTournament]);
+
   return <>
     <h1>Tournament &amp; Matchup Statistics</h1>
     <p className="subtitle">Explore tournament standings and how deck archetypes perform against each other.</p>
+    
+    {loading && <p className="notice" role="status">Loading tournaments…</p>}
+    {error && <p className="notice">Error loading data: {error}</p>}
+
+    {tournaments.length > 0 && (
+      <div className="filters">
+        <label>Select Tournament<select value={selectedTournament} onChange={e => setSelectedTournament(e.target.value)}>
+          {tournaments.map(t => <option key={t.id} value={t.id}>{t.name} ({t.date})</option>)}
+        </select></label>
+      </div>
+    )}
+
     <div className="two-columns">
-      <Panel title="Final standings"><p className="empty">Tournament selection and standings are planned for a later step.</p></Panel>
-      <Panel title="Matchup win rates"><p className="empty">Match counts and win-rate calculations are planned for a later step.</p></Panel>
+      <Panel title="Final standings">
+        {standings.length > 0 ? (
+          <div className="table-scroll"><table>
+            <thead><tr><th>Placement</th><th>Player</th><th>Deck</th><th>Archetype</th></tr></thead>
+            <tbody>{standings.map((entry, idx) => (
+              <tr key={idx}>
+                <td><strong>{entry.final_placement || '—'}</strong></td>
+                <td>{entry.player_name}</td>
+                <td>{entry.deck_name}</td>
+                <td>{entry.archetype || '—'}</td>
+              </tr>
+            ))}</tbody>
+          </table></div>
+        ) : (
+          <p className="empty">No standings recorded for this tournament.</p>
+        )}
+      </Panel>
+
+      <Panel title="Matchup win rates">
+        {matchups.length > 0 ? (
+          <div className="table-scroll"><table>
+            <thead><tr><th>Archetype A</th><th>Archetype B</th><th>Matches</th><th>A Wins</th><th>Win Rate A</th></tr></thead>
+            <tbody>{matchups.map((m, idx) => (
+              <tr key={idx}>
+                <td>{m.archetype_a}</td>
+                <td>{m.archetype_b}</td>
+                <td>{m.matches_played}</td>
+                <td>{m.wins_a}</td>
+                <td>{(m.win_rate_a * 100).toFixed(1)}%</td>
+              </tr>
+            ))}</tbody>
+          </table></div>
+        ) : (
+          <p className="empty">No matchup data available for this tournament.</p>
+        )}
+      </Panel>
     </div>
   </>;
 }
