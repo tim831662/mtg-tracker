@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { getDecks, getDeckDetail, getTournaments, getTournamentDetail, getMatchupWinRates } from './api.js';
+import {
+  getDashboardSummary, getDecks, getDeckDetail, getMatchupWinRates,
+  getMetagame, getTournamentDetail, getTournaments,
+} from './api.js';
 import { sampleDecks, sampleEvents, sampleMeta } from './sampleData.js';
 
 const screens = [
@@ -16,8 +19,9 @@ function Panel({ title, note, children }) {
 }
 
 function Dashboard() {
-  const [stats, setStats] = useState({ tournaments: 48, decks: 1284 });
-  const [recentTournaments, setRecentTournaments] = useState(sampleEvents);
+  const [stats, setStats] = useState(null);
+  const [recentTournaments, setRecentTournaments] = useState([]);
+  const [meta, setMeta] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -25,15 +29,17 @@ function Dashboard() {
     const controller = new AbortController();
     let active = true;
     const timeout = setTimeout(() => controller.abort(), 8000);
-    
+
     Promise.all([
+      getDashboardSummary({ signal: controller.signal }),
       getTournaments({ signal: controller.signal }),
-      getDecks({ signal: controller.signal }),
+      getMetagame({ signal: controller.signal }),
     ])
-      .then(([tournamentsData, decksData]) => {
+      .then(([summary, tournamentsData, archetypes]) => {
         if (!active) return;
         setRecentTournaments(tournamentsData.items.slice(0, 5).map(t => [t.name, t.date, t.player_count]));
-        setStats({ tournaments: tournamentsData.total, decks: decksData.total });
+        setStats(summary);
+        setMeta(archetypes.map(item => [item.archetype, item.share * 100]));
         setError('');
       })
       .catch(err => {
@@ -45,24 +51,35 @@ function Dashboard() {
     return () => { active = false; clearTimeout(timeout); controller.abort(); };
   }, []);
 
+  const summary = error ? { tournament_count: 48, decklist_count: 1284 } : stats;
+  const events = error ? sampleEvents : recentTournaments;
+  const archetypes = error ? sampleMeta : meta;
+  const totals = [
+    ['Tournaments', summary?.tournament_count, 'Tracked events'],
+    ['Decklists', summary?.decklist_count, 'Saved decklists'],
+    ['Matches', summary?.match_count, 'Completed matches with two players'],
+  ];
+
   return <>
     <h1>Dashboard</h1>
     <p className="subtitle">Overview of recent tournament activity and the competitive metagame.</p>
+    {loading && <p className="notice" role="status">Loading dashboard…</p>}
     {error && <p className="notice">Backend connection issue: {error}. Showing sample data.</p>}
     <div className="summary-grid">
-      {[["Tournaments", String(stats.tournaments), 'Recent tracked events'], ['Decklists', String(stats.decks), 'From tournament entries'], ['Matches', '—', 'With recorded results']].map(([label, value, hint]) =>
-        <section className="summary" key={label}><h2>{label}</h2><strong>{value}</strong><p>{hint}</p></section>,
+      {totals.map(([label, value, hint]) =>
+        <section className="summary" key={label}><h2>{label}</h2><strong>{value?.toLocaleString() ?? '—'}</strong><p>{hint}</p></section>,
       )}
     </div>
     <div className="two-columns">
-      <Panel title="Most played deck archetypes" note="Sample meta share">
-        <div className="meta-list">{sampleMeta.map(([name, percent]) =>
-          <div className="meta-row" key={name}><span>{name}</span><div className="bar-track"><div style={{ width: `${percent * 4}%` }} /></div><strong>{percent}%</strong></div>,
+      <Panel title="Most played deck archetypes" note={error ? 'Sample meta share' : 'Share of decklists'}>
+        <div className="meta-list">{archetypes.map(([name, percent]) =>
+          <div className="meta-row" key={name}><span>{name}</span><div className="bar-track"><div style={{ width: `${percent}%` }} /></div><strong>{percent.toFixed(1)}%</strong></div>,
         )}</div>
+        {!loading && archetypes.length === 0 && <p className="empty">No decklists available.</p>}
       </Panel>
       <Panel title="Recent tournaments" note={<Link to="/tournaments">View tournaments →</Link>}>
         <div className="table-scroll"><table><thead><tr><th>Tournament</th><th>Date</th><th>Players</th></tr></thead>
-          <tbody>{recentTournaments.map(([name, date, players]) => <tr key={name}><td>{name}</td><td>{date}</td><td>{players}</td></tr>)}</tbody>
+          <tbody>{events.map(([name, date, players]) => <tr key={`${name}-${date}`}><td>{name}</td><td>{date}</td><td>{players}</td></tr>)}</tbody>
         </table></div>
       </Panel>
     </div>
@@ -84,26 +101,28 @@ function DeckBrowser() {
     const timeout = setTimeout(() => controller.abort(), 8000);
     setLoading(true);
     setError('');
-    getDecks({ format, offset, signal: controller.signal })
+    getDecks({ format, offset, query, signal: controller.signal })
       .then(data => { if (active) setResult(data); })
       .catch(err => {
         if (!active) return;
         setError(err.name === 'AbortError' ? 'The deck API timed out.' : err.message);
-        setResult({ items: sampleDecks.filter(deck => !format || deck.format === format), total: 5 });
       })
       .finally(() => { if (active) setLoading(false); clearTimeout(timeout); });
     return () => { active = false; clearTimeout(timeout); controller.abort(); };
-  }, [format, offset, attempt]);
+  }, [format, offset, query, attempt]);
 
-  const decks = result.items.filter(deck =>
-    [deck.name, deck.archetype, deck.player].some(value => value?.toLowerCase().includes(query.toLowerCase())),
-  );
+  const sampleQuery = query.trim().toLowerCase();
+  const decks = error ? sampleDecks.filter(deck =>
+    (!format || deck.format === format) && [deck.name, deck.archetype, deck.player].some(
+      value => value?.toLowerCase().includes(sampleQuery),
+    ),
+  ) : result.items;
 
   return <>
     <h1>Browse Decklists</h1>
     <p className="subtitle">Find decks used by competitors in recent tournaments.</p>
     <div className="filters">
-      <label>Search this page<input type="search" placeholder="Deck, archetype, or player…" value={query} onChange={event => setQuery(event.target.value)} /></label>
+      <label>Search decks<input type="search" placeholder="Deck, archetype, or player…" value={query} onChange={event => { setQuery(event.target.value); setOffset(0); }} /></label>
       <label>Format<select value={format} onChange={event => { setFormat(event.target.value); setOffset(0); }}>
         <option value="">All formats</option>{['Standard', 'Modern', 'Pioneer', 'Legacy', 'Vintage', 'Pauper', 'Commander'].map(name => <option key={name}>{name}</option>)}
       </select></label>
@@ -317,13 +336,15 @@ function Statistics() {
       <Panel title="Matchup win rates">
         {matchups.length > 0 ? (
           <div className="table-scroll"><table>
-            <thead><tr><th>Archetype A</th><th>Archetype B</th><th>Matches</th><th>A Wins</th><th>Win Rate A</th></tr></thead>
+            <thead><tr><th>Archetype A</th><th>Archetype B</th><th>Matches</th><th>A Wins</th><th>B Wins</th><th>Draws</th><th>Win Rate A</th></tr></thead>
             <tbody>{matchups.map((m, idx) => (
               <tr key={idx}>
                 <td>{m.archetype_a}</td>
                 <td>{m.archetype_b}</td>
                 <td>{m.matches_played}</td>
                 <td>{m.wins_a}</td>
+                <td>{m.wins_b}</td>
+                <td>{m.draws}</td>
                 <td>{(m.win_rate_a * 100).toFixed(1)}%</td>
               </tr>
             ))}</tbody>

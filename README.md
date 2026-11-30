@@ -73,11 +73,32 @@ powershell -ExecutionPolicy Bypass -File .\setup.ps1
 - **Deck Browser says “Showing sample decks”** — Check that the backend started
   successfully and setup finished. Click **Reload API**.
 
+## Load real card and tournament data
+
+Optional, after setup. The committed Scryfall snapshot fills the card catalog
+(1202 cards), and MTG_decklistcache event files add real tournaments. Import
+the catalog before events — decklists are matched to catalog cards by name:
+
+```powershell
+uv run python -m mtg_tracker.importers.scryfall import database/snapshots/scryfall-cards.json
+git clone https://github.com/fbettega/MTG_decklistcache data/mtg_decklistcache
+uv run python -m mtg_tracker.importers.decklistcache data/mtg_decklistcache/Tournaments/MTGmelee/2024/11/16/calgary-round-7-regional-championship-pioneer-124117-2024-11-16.json data/mtg_decklistcache/Tournaments/MTGmelee/2026/05/16/ottawa-round-12-regional-championship-standard-416522-2026-05-16.json
+uv run python -m mtg_tracker.importers.archetypes database/seeds/calgary_archetypes.json
+```
+
+The data and label commands can be rerun safely. The label command fills missing
+archetypes for Calgary’s published top eight. Run just that command if the events
+are already loaded. See the card mapping rules and how the Calgary import and
+matchup rates were verified. [Schema integration](docs/schema-integration.md) ·
+[Import checks](database/queries/verify_calgary_rc.sql) ·
+[Matchup verification](docs/calgary-matchup-verification.md)
+
 ## Current progress
 
-Deck Browser displays database records. Dashboard figures use labeled samples,
-while Deck Details and Statistics have placeholder pages. The sample tournament
-import uses synthetic records and currently skips matches.
+The Dashboard shows live event, deck, and match totals and archetype share. Deck
+Browser searches the full database. Tournament Statistics displays standings and
+aggregated matches between labeled decks. The React Deck Details screen can load
+a direct deck URL. Opening it through the Deck Browser still needs a fix.
 
 ## Development checks
 
@@ -99,5 +120,6 @@ npm run build
 See the [API contract](docs/api-contract.md),
 [database details](docs/schema-integration.md),
 [architecture](docs/architecture.md), and [contribution guide](CONTRIBUTING.md).
+Teammates picking up remaining sections: start with [docs/handoff.md](docs/handoff.md).
 Older Task 3 checklist files predate the current schema. Use these linked documents
 for the current setup and API.

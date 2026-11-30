@@ -48,7 +48,8 @@ class Artist(Base):
     id: Mapped[UUID] = mapped_column(
         "pk_artist", Uuid, primary_key=True, default=uuid4, server_default=text("gen_random_uuid()")
     )
-    name: Mapped[str] = mapped_column("artist", String(16))
+    # Widened by revision 003: Scryfall credits reach 23 characters.
+    name: Mapped[str] = mapped_column("artist", String(64))
     __table_args__ = (Index("idx_artist__name", func.upper(name)),)
 
 
@@ -102,7 +103,8 @@ class Keyword(Base):
     __tablename__ = "keyword"
 
     card_id: Mapped[UUID] = mapped_column("card", ForeignKey("card.pk_card"), primary_key=True)
-    word: Mapped[str] = mapped_column(String(20), primary_key=True)
+    # Widened by revision 003: Scryfall keyword actions reach 24 characters.
+    word: Mapped[str] = mapped_column(String(30), primary_key=True)
     __table_args__ = (
         CheckConstraint("word = UPPER(word)", name="word_uppercase"),
         Index("indx_keyword__word", word),

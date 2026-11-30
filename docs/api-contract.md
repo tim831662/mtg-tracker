@@ -22,7 +22,10 @@ values; no new UI features are included in the schema integration.
 
 ## GET /api/decks
 
-Optional parameters: `format`, `archetype`, `limit`, `offset`.
+Optional parameters are `format`, `archetype`, `q`, `limit`, and `offset`.
+`q` searches deck names, archetypes, and players who registered the deck. It
+matches literal substrings case-insensitively after trimming whitespace. Search
+and filters apply before pagination, and `total` counts all matching decks.
 
 ```json
 {
@@ -78,7 +81,35 @@ Returns those summary fields and `standings`, ordered by placement (nulls last):
 
 ## GET /api/analytics
 
-Returns `{ "endpoints": ["matchups"] }`.
+Returns `{ "endpoints": ["matchups", "summary", "meta"] }`.
+
+## GET /api/analytics/summary
+
+The optional `format` filter scopes all counts. The Dashboard uses
+`tournament_count`, `decklist_count`, and `match_count`. The response also
+includes `player_count` for distinct players with tournament entries.
+`match_count` includes completed matches with two players, including draws.
+
+```json
+{ "tournament_count": 2, "decklist_count": 684, "player_count": 609, "match_count": 2891 }
+```
+
+## GET /api/analytics/meta
+
+Optional parameters are `format` and UUID `tournament_id`. The result counts
+each matching deck once. `share` is the fraction of all matching decklists,
+rounded to four decimal places. Decks without labels appear under
+`Unclassified`. Rows are ordered by descending count, then archetype name.
+The `items` array is empty when there are no matching decklists.
+
+```json
+{
+  "items": [
+    { "archetype": "Izzet Phoenix", "deck_count": 2, "share": 0.6667 },
+    { "archetype": "Unclassified", "deck_count": 1, "share": 0.3333 }
+  ]
+}
+```
 
 ## GET /api/analytics/matchups
 
@@ -87,16 +118,12 @@ Optional parameters: `format`, UUID `tournament_id`, and positive `min_matches`
 `archetype_a`, `archetype_b`, `matches_played`, `wins_a`, `wins_b`, `draws`, and
 `win_rate_a` rounded to four decimal places.
 
-Only `done = true` matches with two players count. More game wins determines the
-match winner; equal game wins means a match draw. Draws count in matches played
-but neither side's wins. `win_rate_a = wins_a / matches_played`.
+Only completed matches with two labeled decks count. More game wins determines
+the match winner. Equal scores count as a draw and contribute to the denominator
+of `win_rate_a = wins_a / matches_played`. A/B follows archetype name order, with
+scores swapped to match it before aggregation. Mirrors keep stored player order
+for the win columns. `min_matches` applies after both player orders are combined.
 
-A/B follows the schema's canonical player UUID order (`playera > playerb`), not
-archetype name order. Archetypes can consequently appear in either direction.
-The portable application query lives in `repositories/matchups.py`; the matching
-PostgreSQL query is in `database/queries/matchup_win_rates.sql`.
-
-## Remaining feature work
-
-Real tournament/match ingestion, catalog enrichment, dashboard aggregates, and
-server-side text search are not completed by the schema integration.
+The [Calgary verification](calgary-matchup-verification.md) records the source
+results behind two rows. The database query is in
+[`database/queries/matchup_win_rates.sql`](../database/queries/matchup_win_rates.sql).

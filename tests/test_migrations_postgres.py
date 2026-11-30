@@ -163,6 +163,19 @@ def test_incompatible_old_data_rolls_back_entire_upgrade(pg_schema, bad_data):
         )
 
 
+def test_documented_verification_sql_runs_on_postgresql(pg_schema):
+    """The Calgary checks must parse against the migrated schema (values only
+    match after a real import; see database/queries/verify_calgary_rc.sql)."""
+    engine, config = pg_schema
+    command.upgrade(config, "head")
+    statement = text((ROOT / "database/queries/verify_calgary_rc.sql").read_text(encoding="utf-8"))
+    with engine.connect() as conn:
+        rows = conn.execute(statement).mappings().all()
+    assert rows
+    assert all({"name", "expected", "actual", "ok"} <= set(row) for row in rows)
+    assert len({row["name"] for row in rows}) < len(rows)  # per-round rows repeat.
+
+
 def test_documented_matchup_sql_runs_on_postgresql(pg_schema):
     from conftest import seed_sample_data
     from sqlalchemy.orm import Session
@@ -199,4 +212,13 @@ def test_documented_matchup_sql_runs_on_postgresql(pg_schema):
             .mappings()
             .all()
         )
-        assert sum(row["matches_played"] for row in standard) == 4
+        assert len(standard) == 1
+        assert standard[0] == {
+            "archetype_a": "Aggro",
+            "archetype_b": "Control",
+            "matches_played": 4,
+            "wins_a": 2,
+            "wins_b": 1,
+            "draws": 1,
+            "win_rate_a": 0.5,
+        }

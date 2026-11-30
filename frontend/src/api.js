@@ -1,7 +1,8 @@
 // Matches docs/api-contract.md. Keep the backend's pagination and filters.
-export async function getDecks({ format = '', offset = 0, signal } = {}) {
+export async function getDecks({ format = '', offset = 0, query = '', signal } = {}) {
   const params = new URLSearchParams({ limit: '20', offset: String(offset) });
   if (format) params.set('format', format);
+  if (query.trim()) params.set('q', query.trim());
   const response = await fetch(`/api/decks?${params}`, { signal });
   if (!response.ok) throw new Error(`Deck API returned HTTP ${response.status}.`);
   const data = await response.json();
@@ -9,6 +10,27 @@ export async function getDecks({ format = '', offset = 0, signal } = {}) {
     throw new Error('Deck API returned an unexpected response.');
   }
   return data;
+}
+
+export async function getDashboardSummary({ signal } = {}) {
+  const response = await fetch('/api/analytics/summary', { signal });
+  if (!response.ok) throw new Error(`Dashboard API returned HTTP ${response.status}.`);
+  const data = await response.json();
+  const fields = ['tournament_count', 'decklist_count', 'player_count', 'match_count'];
+  if (!fields.every(field => Number.isInteger(data?.[field]))) {
+    throw new Error('Dashboard API returned an unexpected response.');
+  }
+  return data;
+}
+
+export async function getMetagame({ signal } = {}) {
+  const response = await fetch('/api/analytics/meta', { signal });
+  if (!response.ok) throw new Error(`Metagame API returned HTTP ${response.status}.`);
+  const data = await response.json();
+  if (!Array.isArray(data?.items)) {
+    throw new Error('Metagame API returned an unexpected response.');
+  }
+  return data.items;
 }
 
 export async function getDeckDetail(deckId, { signal } = {}) {

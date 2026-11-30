@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
-import { getDecks } from './api.js';
+import { getDashboardSummary, getDecks, getMetagame } from './api.js';
 
 const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; });
@@ -19,6 +19,25 @@ test('an empty database stays empty rather than becoming sample data', async () 
   assert.deepEqual((await getDecks()).items, []);
 });
 
+test('sends a trimmed search before pagination', async () => {
+  globalThis.fetch = async url => {
+    assert.equal(url, '/api/decks?limit=20&offset=20&format=Pioneer&q=Rakdos+%26+Demons');
+    return Response.json({ items: [], total: 0 });
+  };
+  await getDecks({ format: 'Pioneer', offset: 20, query: ' Rakdos & Demons ' });
+});
+
+test('reads live dashboard counts and archetypes', async () => {
+  const summary = { tournament_count: 2, decklist_count: 684, player_count: 609, match_count: 2891 };
+  const items = [{ archetype: 'Unclassified', deck_count: 1, share: 1 }];
+  globalThis.fetch = async url => {
+    if (url === '/api/analytics/summary') return Response.json(summary);
+    assert.equal(url, '/api/analytics/meta');
+    return Response.json({ items });
+  };
+  assert.deepEqual(await getDashboardSummary(), summary);
+  assert.deepEqual(await getMetagame(), items);
+});
 test('reports HTTP failures and invalid responses for the sample fallback', async () => {
   globalThis.fetch = async () => new Response(null, { status: 500 });
   await assert.rejects(getDecks(), /HTTP 500/);

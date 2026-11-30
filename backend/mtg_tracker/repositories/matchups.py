@@ -19,24 +19,22 @@ class MatchupRepository:
     ) -> list:
         entry_a, entry_b = aliased(TournamentEntry), aliased(TournamentEntry)
         deck_a, deck_b = aliased(Deck), aliased(Deck)
-        a = func.coalesce(deck_a.archetype, deck_a.name)
-        b = func.coalesce(deck_b.archetype, deck_b.name)
         match = TournamentMatch
+        first_label, second_label = deck_a.archetype, deck_b.archetype
+        in_name_order = first_label <= second_label
+        a = case((in_name_order, first_label), else_=second_label)
+        b = case((in_name_order, second_label), else_=first_label)
+        score_a = case((in_name_order, match.player_one_wins), else_=match.player_two_wins)
+        score_b = case((in_name_order, match.player_two_wins), else_=match.player_one_wins)
         count = func.count(match.id)
         query = (
             session.query(
                 a.label("archetype_a"),
                 b.label("archetype_b"),
                 count.label("matches_played"),
-                func.sum(case((match.player_one_wins > match.player_two_wins, 1), else_=0)).label(
-                    "wins_a"
-                ),
-                func.sum(case((match.player_two_wins > match.player_one_wins, 1), else_=0)).label(
-                    "wins_b"
-                ),
-                func.sum(case((match.player_one_wins == match.player_two_wins, 1), else_=0)).label(
-                    "draws"
-                ),
+                func.sum(case((score_a > score_b, 1), else_=0)).label("wins_a"),
+                func.sum(case((score_b > score_a, 1), else_=0)).label("wins_b"),
+                func.sum(case((score_a == score_b, 1), else_=0)).label("draws"),
             )
             .select_from(match)
             .join(
@@ -56,7 +54,12 @@ class MatchupRepository:
             .join(deck_a, deck_a.id == entry_a.deck_id)
             .join(deck_b, deck_b.id == entry_b.deck_id)
             .join(Tournament, Tournament.id == match.tournament_id)
-            .filter(match.done.is_(True), match.player_two_id.is_not(None))
+            .filter(
+                match.done.is_(True),
+                match.player_two_id.is_not(None),
+                first_label.is_not(None),
+                second_label.is_not(None),
+            )
         )
         if format_filter:
             query = query.filter(Tournament.format_rule.has(Format.name == format_filter))

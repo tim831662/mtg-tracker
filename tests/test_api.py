@@ -3,6 +3,7 @@
 from uuid import UUID
 
 import pytest
+from mtg_tracker.models import Deck, TournamentMatch
 
 
 def test_list_decks(client, seeded):
@@ -31,6 +32,25 @@ def test_list_decks_pagination(client, seeded):
     assert len(body["items"]) == 1
     assert body["limit"] == 1
     assert body["offset"] == 2
+
+
+@pytest.mark.parametrize(
+    ("term", "deck_name"),
+    [(" ReD ", "Mono Red"), ("ALICE", "Mono Red"), ("TEMPO", "Izzet Phoenix")],
+)
+def test_deck_search_filters_before_pagination(client, term, deck_name):
+    response = client.get("/api/decks", params={"q": term, "limit": 1})
+    assert response.status_code == 200
+    assert response.json()["total"] == 1
+    assert [deck["name"] for deck in response.json()["items"]] == [deck_name]
+
+
+def test_deck_search_combines_filters_and_treats_wildcards_literally(client):
+    for params in ({"q": "%_"}, {"q": "alice", "format": "Pioneer"}):
+        response = client.get("/api/decks", params=params)
+        assert response.status_code == 200
+        assert response.json()["total"] == 0
+        assert response.json()["items"] == []
 
 
 def test_deck_detail(client, seeded):
@@ -93,27 +113,74 @@ def test_tournament_detail_not_found(client, seeded):
 
 def test_analytics_index(client, seeded):
     body = client.get("/api/analytics").json()
-    assert body == {"endpoints": ["matchups"]}
+    assert body == {"endpoints": ["matchups", "summary", "meta"]}
 
 
-def test_matchup_win_rates(client, seeded):
+def test_dashboard_summary(client):
+    assert client.get("/api/analytics/summary").json() == {
+        "tournament_count": 2,
+        "decklist_count": 4,
+        "player_count": 6,
+        "match_count": 5,
+    }
+    assert client.get("/api/analytics/summary", params={"format": "Standard"}).json() == {
+        "tournament_count": 1,
+        "decklist_count": 2,
+        "player_count": 4,
+        "match_count": 4,
+    }
+    assert client.get("/api/analytics/summary", params={"format": "Vintage"}).json() == {
+        "tournament_count": 0,
+        "decklist_count": 0,
+        "player_count": 0,
+        "match_count": 0,
+    }
+
+
+def test_metagame_includes_unclassified_and_counts_each_distinct_deck(client, session, seeded):
+    session.get(Deck, seeded.decks["control"]).archetype = None
+    session.commit()
+    response = client.get(
+        "/api/analytics/meta", params={"tournament_id": seeded.tournaments["standard"]}
+    )
+    assert response.status_code == 200
+    assert response.json() == {
+        "items": [
+            {"archetype": "Aggro", "deck_count": 1, "share": 0.5},
+            {"archetype": "Unclassified", "deck_count": 1, "share": 0.5},
+        ]
+    }
+    assert client.get("/api/analytics/meta", params={"format": "Vintage"}).json() == {"items": []}
+    assert client.get("/api/analytics/matchups", params={"format": "Standard"}).json() == {
+        "items": []
+    }
+
+
+def test_matchup_win_rates(client, session, seeded):
+    session.add(
+        TournamentMatch(
+            done=True,
+            tournament_id=seeded.tournaments["standard"],
+            round_num=3,
+            player_one_id=seeded.players["Bob"],
+            player_two_id=seeded.players["Carol"],
+            player_one_wins=2,
+            player_two_wins=0,
+        )
+    )
+    session.commit()
     body = client.get("/api/analytics/matchups").json()
     rows = {(row["archetype_a"], row["archetype_b"]): row for row in body["items"]}
 
     aggro_control = rows[("Aggro", "Control")]
-    assert aggro_control["matches_played"] == 3
+    assert aggro_control["matches_played"] == 5
     assert aggro_control["wins_a"] == 2
-    assert aggro_control["wins_b"] == 1
-    assert aggro_control["draws"] == 0
-    assert aggro_control["win_rate_a"] == pytest.approx(2 / 3, abs=1e-3)
-
-    control_aggro = rows[("Control", "Aggro")]
-    assert control_aggro["matches_played"] == 1
-    assert control_aggro["draws"] == 1
-    assert control_aggro["win_rate_a"] == 0.0
+    assert aggro_control["wins_b"] == 2
+    assert aggro_control["draws"] == 1
+    assert aggro_control["win_rate_a"] == 0.4
 
     # The bye is excluded; the Pioneer pair is included.
-    assert len(body["items"]) == 3
+    assert set(rows) == {("Aggro", "Control"), ("Midrange", "Tempo")}
 
 
 def test_matchup_win_rates_format_filter(client, seeded):
@@ -129,9 +196,9 @@ def test_matchup_win_rates_tournament_filter(client, seeded):
     body = client.get(
         "/api/analytics/matchups", params={"tournament_id": seeded.tournaments["standard"]}
     ).json()
-    assert len(body["items"]) == 2
+    assert len(body["items"]) == 1
 
 
 def test_matchup_win_rates_min_matches(client, seeded):
-    body = client.get("/api/analytics/matchups", params={"min_matches": 2}).json()
-    assert [row["matches_played"] for row in body["items"]] == [3]
+    body = client.get("/api/analytics/matchups", params={"min_matches": 4}).json()
+    assert [row["matches_played"] for row in body["items"]] == [4]
