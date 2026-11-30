@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, Route, Routes, useLocation } from 'react-router-dom';
+import { Link, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { getDecks, getDeckDetail, getTournaments, getTournamentDetail, getMatchupWinRates } from './api.js';
 import { sampleDecks, sampleEvents, sampleMeta } from './sampleData.js';
 
@@ -139,6 +139,7 @@ function DeckDetails() {
   const [detail, setDetail] = useState(null);
   const [loading, setLoading] = useState(!state?.deck);
   const [error, setError] = useState('');
+  const navigate = useNavigate();
 
   useEffect(() => {
     if (state?.deck) return;
@@ -206,7 +207,7 @@ function DeckDetails() {
             <thead><tr><th>Tournament</th><th>Date</th><th>Player</th><th>Placement</th></tr></thead>
             <tbody>{appearances.map((app, idx) => (
               <tr key={idx}>
-                <td><Link to={`/tournaments`}>{app.tournament_name}</Link></td>
+                <td><button onClick={() => navigate('/tournaments', { state: { tournamentId: app.tournament_id } })} style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', textDecoration: 'underline' }}>{app.tournament_name}</button></td>
                 <td>{app.tournament_date}</td>
                 <td>{app.player_name}</td>
                 <td>{app.final_placement || '—'}</td>
@@ -222,8 +223,9 @@ function DeckDetails() {
 }
 
 function Statistics() {
+  const { state } = useLocation();
   const [tournaments, setTournaments] = useState([]);
-  const [selectedTournament, setSelectedTournament] = useState('');
+  const [selectedTournament, setSelectedTournament] = useState(state?.tournamentId || '');
   const [standings, setStandings] = useState([]);
   const [matchups, setMatchups] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -239,13 +241,17 @@ function Statistics() {
       .then(data => {
         if (!active) return;
         setTournaments(data.items);
-        if (data.items.length > 0) setSelectedTournament(data.items[0].id);
+        if (state?.tournamentId) {
+          setSelectedTournament(state.tournamentId);
+        } else if (data.items.length > 0) {
+          setSelectedTournament(data.items[0].id);
+        }
       })
       .catch(err => { if (!active) return; setError(err.message); })
       .finally(() => { if (active) setLoading(false); clearTimeout(timeout); });
 
     return () => { active = false; clearTimeout(timeout); controller.abort(); };
-  }, []);
+  }, [state?.tournamentId]);
 
   useEffect(() => {
     if (!selectedTournament) return;
