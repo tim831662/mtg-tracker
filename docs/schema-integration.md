@@ -67,8 +67,8 @@ uv run alembic upgrade head
 uv run alembic current
 ```
 
-The revision should be `002_adopt_schema_branch (head)`. Continue with the sample
-import and startup commands in the README.
+The revision should be `003_widen_catalog_text_columns (head)`. Continue with the
+catalog, sample import, and startup commands in the README.
 
 Revision `002_adopt_schema_branch` creates the new tables, seeds mana and rarity,
 transfers the old records and relationships, and removes the retired plural
@@ -122,3 +122,66 @@ PostgreSQL when that variable is set.
 
 This integration leaves the UI scope unchanged. Real MTG_decklistcache parsing,
 match importing, and the unfinished card catalog importer remain separate work.
+
+## Card identity (Task 2 / Task 3 agreement)
+
+The catalog importer and the tournament importer share one contract for card
+identity:
+
+- `card.pk_card` is the Scryfall card `id` (a UUID), matching revision 002,
+  which already adopted Scryfall UUIDs as card primary keys.
+- `card.title` is the full Scryfall name, for example
+  `"Bonecrusher Giant // Stomp"`. Decklist names resolve case-insensitively
+  against `upper(title)` or, for two-faced names, its front part — a decklist
+  entry of `"Bonecrusher Giant"` resolves to the card titled
+  `"Bonecrusher Giant // Stomp"`. Split cards such as `"Wear // Tear"` are
+  referenced in decklists by their full joined name.
+
+`mtg_tracker/importers/scryfall.py` (catalog) and
+`mtg_tracker/importers/decklistcache.py` (events) both implement this
+contract; the decklist importer refuses card names that the catalog cannot
+resolve.
+
+## Card catalog data
+
+The committed Scryfall snapshot under `database/snapshots/` covers every card
+name used by the imported events. Load it into a migrated database with:
+
+```powershell
+uv run python -m mtg_tracker.importers.scryfall import database/snapshots/scryfall-cards.json
+```
+
+The catalog importer fills the normalized branch tables (`card_mana_cost`,
+`card_is_type`, `subtype`, `keyword`, `artist`, `artist__worked_on__card`)
+alongside `card`. Mana bitmasks follow the schema branch: W=1, U=2, B=4, R=8,
+G=16, C=32; generic or unknown symbols use 63 ("any"), and hybrid and
+Phyrexian symbols OR their color letters. `card.mana_cost` and
+`card.type_line` keep Scryfall's original text. Revision 003 widened
+`artist.artist` and `keyword.word` so real Scryfall values fit.
+
+See `database/snapshots/README.md` for snapshot provenance and regeneration.
+
+## Tournament data
+
+`mtg_tracker/importers/decklistcache.py` imports events from the
+fbettega/MTG_decklistcache JSON format (clone lives under the ignored
+`data/mtg_decklistcache`). Import the catalog snapshot first:
+
+```powershell
+uv run python -m mtg_tracker.importers.decklistcache data/mtg_decklistcache/Tournaments/MTGmelee/2024/11/16/calgary-round-7-regional-championship-pioneer-124117-2024-11-16.json
+```
+
+Selected events: Calgary Round 7 Regional Championship (Pioneer, 2024-11-16,
+378 players) and Ottawa Round 12 Regional Championship (Standard, 2026-05-16,
+306 players). The import is idempotent, deduplicates players
+case-insensitively by name, and normalizes matches: duplicate source rows are
+collapsed on (round, player pair), byes become matches without `playerb`, and
+playoff rounds are numbered after the swiss rounds.
+
+Verify an import against numbers derived from the source file with
+`--stats`, or in SQL with `database/queries/verify_calgary_rc.sql`:
+
+```powershell
+uv run python -m mtg_tracker.importers.decklistcache --stats <event.json>
+psql "$DATABASE_URL" -f database/queries/verify_calgary_rc.sql
+```

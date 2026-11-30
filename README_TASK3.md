@@ -1,3 +1,5 @@
+> SUPERSEDED: This file predates the current 17-table schema and the real-data importers. Do not use it to infer current state — see docs/handoff.md and docs/schema-integration.md.
+
 # Task 3: Data Collection & Importing - Complete Implementation
 
 > **Status:** ✅ COMPLETE | **Quality:** Production-Ready | **Delivered:** 2026-11-03

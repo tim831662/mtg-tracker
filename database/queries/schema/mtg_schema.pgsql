@@ -1,10 +1,10 @@
 -- Empty-database initializer. Prefer Alembic for application databases.
 -- Adopted from origin/schema (b844754), corrected and extended for the existing app.
--- Frozen schema for migration 002; do not edit after applying this revision.
+-- Matches migrations 001-002 plus revision 003's wider artist and keyword columns.
 
 CREATE TABLE artist (
 	pk_artist UUID DEFAULT gen_random_uuid() NOT NULL,
-	artist VARCHAR(16) NOT NULL,
+	artist VARCHAR(64) NOT NULL,
 	CONSTRAINT pk_artist PRIMARY KEY (pk_artist)
 );
 
@@ -179,7 +179,7 @@ CREATE TABLE formatrestriction (
 
 CREATE TABLE keyword (
 	card UUID NOT NULL,
-	word VARCHAR(20) NOT NULL,
+	word VARCHAR(30) NOT NULL,
 	CONSTRAINT pk_keyword PRIMARY KEY (card, word),
 	CONSTRAINT ck_keyword_word_uppercase CHECK (word = UPPER(word)),
 	CONSTRAINT fk_keyword_card_card FOREIGN KEY(card) REFERENCES card (pk_card)
