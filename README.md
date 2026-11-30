@@ -96,9 +96,9 @@ matchup rates were verified. [Schema integration](docs/schema-integration.md) ·
 ## Current progress
 
 The Dashboard shows live event, deck, and match totals and archetype share. Deck
-Browser searches the full database. Tournament Statistics displays standings and
-aggregated matches between labeled decks. The React Deck Details screen can load
-a direct deck URL. Opening it through the Deck Browser still needs a fix.
+Browser searches the full database and opens full decklists from its results.
+Each tournament appearance opens that event's standings and matchup statistics.
+Matchup rates use matches between labeled decks.
 
 ## Development checks
 

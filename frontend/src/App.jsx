@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   getDashboardSummary, getDecks, getDeckDetail, getMatchupWinRates,
   getMetagame, getTournamentDetail, getTournaments,
@@ -138,7 +138,7 @@ function DeckBrowser() {
           <tbody>{decks.map(deck => <tr key={deck.id}>
             <td><strong>{deck.name}</strong><small>{deck.format} · {deck.archetype || 'Unclassified'}</small></td>
             <td>{deck.player || '—'}</td><td>{deck.event || '—'}</td><td>{deck.record || '—'}</td><td>{deck.finish || '—'}</td>
-            <td><Link to={`/decks/${deck.id}`} state={{ deck, sample: Boolean(error) }}>View →</Link></td>
+            <td><Link to={`/decks/${deck.id}`} state={{ deck }}>View →</Link></td>
           </tr>)}</tbody>
         </table></div>
         {decks.length === 0 && <p className="empty">No decks found. Try another search or format.</p>}
@@ -154,15 +154,17 @@ function DeckBrowser() {
 
 function DeckDetails() {
   const { state } = useLocation();
-  const deckId = window.location.pathname.split('/')[2];
+  const { deckId } = useParams();
+  const sample = sampleDecks.find(deck => deck.id === deckId);
+  const shouldFetch = deckId !== 'preview' && !sample;
   const [detail, setDetail] = useState(null);
-  const [loading, setLoading] = useState(!state?.deck);
+  const [loading, setLoading] = useState(shouldFetch);
   const [error, setError] = useState('');
   const navigate = useNavigate();
 
   useEffect(() => {
-    if (state?.deck) return;
-    
+    if (!shouldFetch) return;
+
     const controller = new AbortController();
     let active = true;
     const timeout = setTimeout(() => controller.abort(), 8000);
@@ -173,9 +175,9 @@ function DeckDetails() {
       .finally(() => { if (active) setLoading(false); clearTimeout(timeout); });
 
     return () => { active = false; clearTimeout(timeout); controller.abort(); };
-  }, [deckId, state?.deck]);
+  }, [deckId, shouldFetch]);
 
-  const deck = detail || state?.deck;
+  const deck = detail || state?.deck || sample;
   const cards = detail?.cards || [];
   const appearances = detail?.appearances || [];
   const maindeckSize = detail?.maindeck_size || cards.filter(c => c.zone === 'main').reduce((sum, c) => sum + c.quantity, 0);
@@ -184,12 +186,14 @@ function DeckDetails() {
   return <>
     <Link to="/decks">← Back to deck browser</Link>
     <h1>{deck?.name || 'Deck Details'}</h1>
-    <p className="subtitle">{deck ? `${deck.format} · ${deck.archetype || 'Unclassified'}${state?.sample ? ' · Sample deck' : ''}` : 'Select a deck in the browser to preview its details.'}</p>
-    
+    {deck && <p className="subtitle">{deck.format} · {deck.archetype || 'Unclassified'}{sample && ' · Sample deck'}</p>}
+    {deckId === 'preview' && <p className="subtitle">Select a deck in the browser to preview its details.</p>}
+    {sample && <p className="notice">Sample decks have no card lists or tournament appearances.</p>}
+
     {loading && <p className="notice" role="status">Loading deck details…</p>}
     {error && <p className="notice">Error loading deck: {error}</p>}
 
-    {deck && <>
+    {detail && <>
       <div className="two-columns">
         <Panel title="Maindeck" note={`${maindeckSize} cards`}>
           <div className="card-list">
