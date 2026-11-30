@@ -10,15 +10,14 @@ Card catalog and real tournament data are now imported: a committed Scryfall
 snapshot loads 1202 cards into the catalog tables, and the MTG_decklistcache
 importer loads events with players, decks, entries, placements, and
 deduplicated matches (Calgary Pioneer RC and Ottawa Standard RC so far).
-Archetype labels are not populated yet, which the matchup and metagame
-analytics depend on.
+The dashboard summary, metagame share, database-wide deck search, and combined
+matchup rates are available. The curated label command covers the published
+Calgary top eight. Additional decks can be labeled by their source IDs.
 
-The remaining feature sections — Dashboard live aggregates, Deck Details UI,
-Statistics UI, the remaining analytics endpoints, and archetype labeling —
-each have a brief under `docs/sections/`, indexed in `docs/handoff.md`.
+The open follow-ups include Deck Details navigation and broader label coverage.
+The [handoff](handoff.md) indexes the original implementation briefs.
 
-Still out of scope: authentication, community submissions, deployment, and
-server-side text search.
+Authentication, community submissions, and deployment are outside the project scope.
 
 Use `docs/schema-integration.md` and `docs/api-contract.md` as the current
 schema and API references. Older Task 3 implementation/checklist files predate

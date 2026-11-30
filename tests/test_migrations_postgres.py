@@ -212,4 +212,13 @@ def test_documented_matchup_sql_runs_on_postgresql(pg_schema):
             .mappings()
             .all()
         )
-        assert sum(row["matches_played"] for row in standard) == 4
+        assert len(standard) == 1
+        assert standard[0] == {
+            "archetype_a": "Aggro",
+            "archetype_b": "Control",
+            "matches_played": 4,
+            "wins_a": 2,
+            "wins_b": 1,
+            "draws": 1,
+            "win_rate_a": 0.5,
+        }

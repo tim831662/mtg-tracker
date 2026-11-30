@@ -22,12 +22,13 @@ def list_decks(
     archetype: Annotated[str | None, Query(description="Filter by archetype, e.g. Control")] = None,
     limit: Annotated[int, Query(ge=1, le=100, description="Page size")] = 20,
     offset: Annotated[int, Query(ge=0, description="Page offset")] = 0,
+    q: Annotated[str | None, Query(description="Search deck name, archetype, or player")] = None,
 ) -> DeckListResponse:
-    """List decks with optional format and archetype filters and pagination."""
+    """Search and filter all decks, then return a page of matches."""
     decks = DeckService.list_decks(
-        session, format_filter=format, archetype=archetype, limit=limit, offset=offset
+        session, format_filter=format, archetype=archetype, search=q, limit=limit, offset=offset
     )
-    total = DeckService.count_decks(session, format_filter=format, archetype=archetype)
+    total = DeckService.count_decks(session, format_filter=format, archetype=archetype, search=q)
     return DeckListResponse(
         items=[DeckSummary.model_validate(deck) for deck in decks],
         total=total,

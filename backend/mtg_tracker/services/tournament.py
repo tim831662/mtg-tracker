@@ -80,12 +80,13 @@ class DeckService:
         format_filter: str | None = None,
         archetype: str | None = None,
         *,
+        search: str | None = None,
         limit: int | None = None,
         offset: int | None = None,
     ) -> list[Deck]:
-        """List decks by name, optionally filtered by format and archetype."""
+        """List decks by name, applying filters and search before pagination."""
         return DeckRepository.list_all(
-            session, format_filter, archetype, limit=limit, offset=offset
+            session, format_filter, archetype, search=search, limit=limit, offset=offset
         )
 
     @staticmethod
@@ -93,9 +94,11 @@ class DeckService:
         session: Session,
         format_filter: str | None = None,
         archetype: str | None = None,
+        *,
+        search: str | None = None,
     ) -> int:
         """Count decks matching the optional filters."""
-        return DeckRepository.count(session, format_filter, archetype)
+        return DeckRepository.count(session, format_filter, archetype, search=search)
 
     @staticmethod
     def deck_cards(session: Session, deck_id: UUID) -> list[dict]:

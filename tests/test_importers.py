@@ -10,6 +10,7 @@ import json
 from uuid import UUID
 
 import pytest
+from mtg_tracker.importers.archetypes import apply_labels
 from mtg_tracker.importers.decklistcache import DecklistcacheImporter, collect_stats
 from mtg_tracker.importers.scryfall import ScryfallCatalogImporter, parse_mana_cost
 from mtg_tracker.models import (
@@ -17,6 +18,7 @@ from mtg_tracker.models import (
     Card,
     CardInDeck,
     CardManaCost,
+    Deck,
     Keyword,
     Player,
     Subtype,
@@ -374,3 +376,19 @@ class TestDecklistcacheImporter:
         path.write_text(json.dumps(event), encoding="utf-8")
         with pytest.raises(ValueError, match="repeated player"):
             DecklistcacheImporter(session).run(path)
+
+
+def test_archetype_labels_match_source_ids_and_preserve_existing_labels(session, seeded):
+    deck = session.get(Deck, seeded.decks["phoenix"])
+    deck.source_id = "curated"
+    deck.archetype = None
+    existing = session.get(Deck, seeded.decks["control"])
+    existing.source_id = "existing"
+    session.flush()
+
+    labels = {"curated": "Izzet Phoenix", "existing": "Different", "missing": "No match"}
+    assert apply_labels(session, labels) == (2, 1)
+    session.commit()
+    assert deck.archetype == "Izzet Phoenix"
+    assert existing.archetype == "Control"
+    assert apply_labels(session, labels) == (2, 0)
