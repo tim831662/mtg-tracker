@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import {
   getDashboardSummary, getDecks, getDeckDetail, getMatchupWinRates,
   getMetagame, getTournamentDetail, getTournaments,
@@ -7,12 +7,24 @@ import {
 import { sampleDecks, sampleEvents, sampleMeta } from './sampleData.js';
 
 const screens = [
-  ['/', 'Dashboard'], ['/decks', 'Deck Browser'],
-  ['/decks/preview', 'Deck Details'], ['/tournaments', 'Tournament & Matchup Statistics'],
+  ['/', 'Dashboard', 'overview'], ['/decks', 'Deck Browser', 'decks'],
+  ['/decks/preview', 'Deck Details', 'detail'], ['/tournaments', 'Tournament & Matchup Statistics', 'results'],
 ];
 
-function Panel({ title, note, children }) {
-  return <section className="panel">
+const eventDate = new Intl.DateTimeFormat(undefined, {
+  month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC',
+});
+const demoEvents = sampleEvents.map(([name, date, player_count]) => ({ name, date, player_count }));
+const seriesColors = ['#3b654f', '#ad7648', '#527683', '#76678d', '#697540', '#a05851'];
+const deckMetadata = [['player', 'Player'], ['event', 'Event'], ['record', 'Record'], ['finish', 'Finish']];
+
+function formatEventDate(value) {
+  if (!value) return '—';
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) ? eventDate.format(new Date(value)) : value;
+}
+
+function Panel({ title, note, children, className = '' }) {
+  return <section className={`panel ${className}`}>
     <div className="panel-heading"><h2>{title}</h2>{note && <span>{note}</span>}</div>
     {children}
   </section>;
@@ -37,7 +49,7 @@ function Dashboard() {
     ])
       .then(([summary, tournamentsData, archetypes]) => {
         if (!active) return;
-        setRecentTournaments(tournamentsData.items.slice(0, 5).map(t => [t.name, t.date, t.player_count]));
+        setRecentTournaments(tournamentsData.items.slice(0, 5));
         setStats(summary);
         setMeta(archetypes.map(item => [item.archetype, item.share * 100]));
         setError('');
@@ -52,35 +64,61 @@ function Dashboard() {
   }, []);
 
   const summary = error ? { tournament_count: 48, decklist_count: 1284 } : stats;
-  const events = error ? sampleEvents : recentTournaments;
+  const events = error ? demoEvents : recentTournaments;
   const archetypes = error ? sampleMeta : meta;
   const totals = [
-    ['Tournaments', summary?.tournament_count, 'Tracked events'],
-    ['Decklists', summary?.decklist_count, 'Saved decklists'],
-    ['Matches', summary?.match_count, 'Completed matches with two players'],
+    ['Tournaments', summary?.tournament_count],
+    ['Decklists', summary?.decklist_count],
+    ['Completed matches', summary?.match_count],
   ];
+  const shareRows = archetypes.map(([name, percent], index) => ({
+    name, percent,
+    color: name === 'Unclassified' ? '#b9c0ae' : seriesColors[index % seriesColors.length],
+  }));
 
   return <>
-    <h1>Dashboard</h1>
-    <p className="subtitle">Overview of recent tournament activity and the competitive metagame.</p>
+    <section className="dashboard-hero">
+      <div className="hero-copy">
+        <h1>Dashboard</h1>
+        <p>Explore tournament results, decklists, and the competitive metagame.</p>
+        <Link className="hero-link" to="/decks">Browse decklists <span aria-hidden="true">→</span></Link>
+      </div>
+    </section>
     {loading && <p className="notice" role="status">Loading dashboard…</p>}
-    {error && <p className="notice">Backend connection issue: {error}. Showing sample data.</p>}
+    {error && <p className="notice notice-warning" role="status">{error} Showing sample data.</p>}
     <div className="summary-grid">
-      {totals.map(([label, value, hint]) =>
-        <section className="summary" key={label}><h2>{label}</h2><strong>{value?.toLocaleString() ?? '—'}</strong><p>{hint}</p></section>,
+      {totals.map(([label, value]) =>
+        <section className="summary" key={label}><h2>{label}</h2><strong>{value?.toLocaleString() ?? '—'}</strong></section>,
       )}
     </div>
-    <div className="two-columns">
-      <Panel title="Most played deck archetypes" note={error ? 'Sample meta share' : 'Share of decklists'}>
-        <div className="meta-list">{archetypes.map(([name, percent]) =>
-          <div className="meta-row" key={name}><span>{name}</span><div className="bar-track"><div style={{ width: `${percent}%` }} /></div><strong>{percent.toFixed(1)}%</strong></div>,
-        )}</div>
-        {!loading && archetypes.length === 0 && <p className="empty">No decklists available.</p>}
+    <div className="dashboard-panels">
+      <Panel title="Recent tournaments" note={<Link className="text-link" to="/tournaments">All tournaments <span aria-hidden="true">→</span></Link>}>
+        {events.length > 0 ? (
+          <ul className="event-list">{events.map(event => (
+            <li key={event.id || `${event.name}-${event.date}`}>
+              <div>
+                {event.id ? <Link className="event-name" to="/tournaments" state={{ tournamentId: event.id }}>{event.name}</Link> : <strong className="event-name">{event.name}</strong>}
+                <span className="event-meta">{event.format && `${event.format} · `}{formatEventDate(event.date)}</span>
+              </div>
+              <span className="event-count"><strong>{event.player_count.toLocaleString()}</strong> players</span>
+            </li>
+          ))}</ul>
+        ) : !loading && <p className="empty">No tournaments available.</p>}
       </Panel>
-      <Panel title="Recent tournaments" note={<Link to="/tournaments">View tournaments →</Link>}>
-        <div className="table-scroll"><table><thead><tr><th>Tournament</th><th>Date</th><th>Players</th></tr></thead>
-          <tbody>{events.map(([name, date, players]) => <tr key={`${name}-${date}`}><td>{name}</td><td>{date}</td><td>{players}</td></tr>)}</tbody>
-        </table></div>
+      <Panel title="Archetype share" note={error ? 'Sample data' : 'Share of decklists'}>
+        {shareRows.length > 0 ? (
+          <div className="meta-list">
+            <div className="share-bar" aria-hidden="true">{shareRows.map(({ name, percent, color }) => (
+              <span key={name} style={{ width: `${percent}%`, backgroundColor: color }} />
+            ))}</div>
+            <ul className="share-legend">{shareRows.map(({ name, percent, color }) => (
+              <li className="meta-row" key={name}>
+                <span className="share-key" aria-hidden="true" style={{ backgroundColor: color }} />
+                <span>{name}</span><strong>{percent.toFixed(1)}%</strong>
+              </li>
+            ))}</ul>
+          </div>
+        ) : !loading && <p className="empty">No decklists available.</p>}
       </Panel>
     </div>
   </>;
@@ -117,39 +155,54 @@ function DeckBrowser() {
       value => value?.toLowerCase().includes(sampleQuery),
     ),
   ) : result.items;
+  const metadata = deckMetadata.filter(([field]) => decks.some(deck => deck[field]));
 
   return <>
-    <h1>Browse Decklists</h1>
-    <p className="subtitle">Find decks used by competitors in recent tournaments.</p>
+    <div className="page-heading">
+      <h1>Browse decklists</h1>
+      <p className="subtitle">Find a deck by name, archetype, or player.</p>
+    </div>
     <div className="filters">
-      <label>Search decks<input type="search" placeholder="Deck, archetype, or player…" value={query} onChange={event => { setQuery(event.target.value); setOffset(0); }} /></label>
+      <label className="search-label">Search decks<input type="search" placeholder="e.g. Randall Litman" value={query} onChange={event => { setQuery(event.target.value); setOffset(0); }} /></label>
       <label>Format<select value={format} onChange={event => { setFormat(event.target.value); setOffset(0); }}>
         <option value="">All formats</option>{['Standard', 'Modern', 'Pioneer', 'Legacy', 'Vintage', 'Pauper', 'Commander'].map(name => <option key={name}>{name}</option>)}
       </select></label>
-      <button onClick={() => setAttempt(value => value + 1)} disabled={loading}>Reload API</button>
+      <button className="button-secondary" onClick={() => setAttempt(value => value + 1)} disabled={loading}>Refresh</button>
     </div>
     {loading ? <p className="notice" role="status">Loading decks from the backend…</p> : <>
-      <p className="notice" role="status">{error
-        ? `${error} Showing sample decks, not database records. Start the backend and database, then reload.`
-        : 'Connected to the backend API. Player, event, and result fields are not part of the list endpoint yet.'}</p>
-      <Panel title="Tournament decklists" note={error ? `${decks.length} sample results` : `${decks.length} shown · ${result.total} total`}>
-        <div className="table-scroll"><table>
-          <thead><tr><th>Deck / archetype</th><th>Player</th><th>Event</th><th>Record</th><th>Finish</th><th><span className="sr-only">Details</span></th></tr></thead>
+      {error && <p className="notice notice-warning" role="status">{error} Showing sample decks. Start the backend and database, then refresh.</p>}
+      <Panel title="Tournament decklists" note={<span role="status">{error ? `${decks.length} sample results` : `${decks.length} shown · ${result.total.toLocaleString()} total`}</span>}>
+        <div className="table-scroll" role="region" aria-label="Decklist results" tabIndex={0}><table className="deck-table">
+          <thead><tr><th>Deck</th><th>Format</th><th>Archetype</th>{metadata.map(([field, label]) => <th key={field}>{label}</th>)}<th><span className="sr-only">Details</span></th></tr></thead>
           <tbody>{decks.map(deck => <tr key={deck.id}>
-            <td><strong>{deck.name}</strong><small>{deck.format} · {deck.archetype || 'Unclassified'}</small></td>
-            <td>{deck.player || '—'}</td><td>{deck.event || '—'}</td><td>{deck.record || '—'}</td><td>{deck.finish || '—'}</td>
-            <td><Link to={`/decks/${deck.id}`} state={{ deck }}>View →</Link></td>
+            <td><strong>{deck.name}</strong></td>
+            <td>{deck.format}</td>
+            <td><span className={deck.archetype ? 'archetype-label' : 'archetype-label unclassified'}>{deck.archetype || 'Unclassified'}</span></td>
+            {metadata.map(([field]) => <td key={field}>{deck[field] || '—'}</td>)}
+            <td className="row-action"><Link className="text-link" to={`/decks/${deck.id}`} state={{ deck }}>View <span aria-hidden="true">→</span></Link></td>
           </tr>)}</tbody>
         </table></div>
         {decks.length === 0 && <p className="empty">No decks found. Try another search or format.</p>}
       </Panel>
       {!error && <div className="pagination">
-        <button disabled={offset === 0} onClick={() => setOffset(value => Math.max(0, value - 20))}>Previous</button>
+        <button className="button-secondary" disabled={offset === 0} onClick={() => setOffset(value => Math.max(0, value - 20))}>Previous</button>
         <span>Page {Math.floor(offset / 20) + 1}</span>
-        <button disabled={offset + 20 >= result.total} onClick={() => setOffset(value => value + 20)}>Next</button>
+        <button className="button-secondary" disabled={offset + 20 >= result.total} onClick={() => setOffset(value => value + 20)}>Next</button>
       </div>}
     </>}
   </>;
+}
+
+function DeckCards({ title, cards, count, className }) {
+  return <Panel title={title} note={`${count} cards`} className={className}>
+    {cards.length ? <ul className="card-list">{cards.map(card => (
+      <li className="card-entry" key={card.name}>
+        <strong className="card-quantity">{card.quantity}×</strong>
+        <span>{card.name}</span>
+        {card.mana_cost && <small>{card.mana_cost}</small>}
+      </li>
+    ))}</ul> : <p className="empty">No cards listed.</p>}
+  </Panel>;
 }
 
 function DeckDetails() {
@@ -160,7 +213,6 @@ function DeckDetails() {
   const [detail, setDetail] = useState(null);
   const [loading, setLoading] = useState(shouldFetch);
   const [error, setError] = useState('');
-  const navigate = useNavigate();
 
   useEffect(() => {
     if (!shouldFetch) return;
@@ -178,70 +230,41 @@ function DeckDetails() {
   }, [deckId, shouldFetch]);
 
   const deck = detail || state?.deck || sample;
-  const cards = detail?.cards || [];
+  const mainCards = detail?.cards.filter(card => card.zone === 'main') ?? [];
+  const sideCards = detail?.cards.filter(card => card.zone === 'sideboard') ?? [];
   const appearances = detail?.appearances || [];
-  const maindeckSize = detail?.maindeck_size || cards.filter(c => c.zone === 'main').reduce((sum, c) => sum + c.quantity, 0);
-  const sideboardSize = detail?.sideboard_size || cards.filter(c => c.zone === 'sideboard').reduce((sum, c) => sum + c.quantity, 0);
 
   return <>
-    <Link to="/decks">← Back to deck browser</Link>
-    <h1>{deck?.name || 'Deck Details'}</h1>
-    {deck && <p className="subtitle">{deck.format} · {deck.archetype || 'Unclassified'}{sample && ' · Sample deck'}</p>}
-    {deckId === 'preview' && <p className="subtitle">Select a deck in the browser to preview its details.</p>}
+    <div className="page-heading deck-heading">
+      <Link className="text-link back-link" to="/decks"><span aria-hidden="true">←</span> Back to deck browser</Link>
+      <h1>{deck?.name || 'Deck details'}</h1>
+      {deck && <p className="subtitle">{deck.format} · {deck.archetype || 'Unclassified'}{sample && ' · Sample deck'}</p>}
+      {deckId === 'preview' && <p className="subtitle">Choose a deck from the browser to see its card list and tournament appearances.</p>}
+    </div>
     {sample && <p className="notice">Sample decks have no card lists or tournament appearances.</p>}
 
     {loading && <p className="notice" role="status">Loading deck details…</p>}
-    {error && <p className="notice">Error loading deck: {error}</p>}
+    {error && <p className="notice notice-warning" role="status">Error loading deck. {error}</p>}
 
-    {detail && <>
-      <div className="two-columns">
-        <Panel title="Maindeck" note={`${maindeckSize} cards`}>
-          <div className="card-list">
-            {cards.filter(c => c.zone === 'main').length > 0 ? (
-              cards.filter(c => c.zone === 'main').map((card, idx) => (
-                <div key={idx} className="card-entry">
-                  <strong>{card.quantity}x</strong> {card.name} {card.mana_cost && <small>{card.mana_cost}</small>}
-                </div>
-              ))
-            ) : (
-              <p className="empty">No main deck cards loaded.</p>
-            )}
-          </div>
-        </Panel>
-
-        <Panel title="Sideboard" note={`${sideboardSize} cards`}>
-          <div className="card-list">
-            {cards.filter(c => c.zone === 'sideboard').length > 0 ? (
-              cards.filter(c => c.zone === 'sideboard').map((card, idx) => (
-                <div key={idx} className="card-entry">
-                  <strong>{card.quantity}x</strong> {card.name} {card.mana_cost && <small>{card.mana_cost}</small>}
-                </div>
-              ))
-            ) : (
-              <p className="empty">No sideboard cards.</p>
-            )}
-          </div>
-        </Panel>
-      </div>
-
-      <Panel title="Tournament Appearances" note={`${appearances.length} events`}>
+    {detail && <div className="deck-columns">
+      <Panel title="Tournament appearances" className="deck-appearances">
         {appearances.length > 0 ? (
-          <div className="table-scroll"><table>
-            <thead><tr><th>Tournament</th><th>Date</th><th>Player</th><th>Placement</th></tr></thead>
-            <tbody>{appearances.map((app, idx) => (
-              <tr key={idx}>
-                <td><button onClick={() => navigate('/tournaments', { state: { tournamentId: app.tournament_id } })} style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', textDecoration: 'underline' }}>{app.tournament_name}</button></td>
-                <td>{app.tournament_date}</td>
-                <td>{app.player_name}</td>
-                <td>{app.final_placement || '—'}</td>
-              </tr>
-            ))}</tbody>
-          </table></div>
-        ) : (
-          <p className="empty">No tournament appearances recorded.</p>
-        )}
+          <ul className="event-list appearance-list">{appearances.map(appearance => (
+            <li key={`${appearance.tournament_id}-${appearance.player_name}`}>
+              <div>
+                <Link className="event-name" to="/tournaments" state={{ tournamentId: appearance.tournament_id }}>
+                  {appearance.tournament_name} <span aria-hidden="true">→</span>
+                </Link>
+                <span className="event-meta">{appearance.player_name} · {formatEventDate(appearance.tournament_date)}</span>
+              </div>
+              {appearance.final_placement && <span className="event-count"><strong>#{appearance.final_placement}</strong> finish</span>}
+            </li>
+          ))}</ul>
+        ) : <p className="empty">No tournament appearances recorded.</p>}
       </Panel>
-    </>}
+      <DeckCards title="Main deck" cards={mainCards} count={detail.maindeck_size} className="deck-main" />
+      <DeckCards title="Sideboard" cards={sideCards} count={detail.sideboard_size} className="deck-sideboard" />
+    </div>}
   </>;
 }
 
@@ -303,30 +326,56 @@ function Statistics() {
     return () => { active = false; clearTimeout(timeout); controller.abort(); };
   }, [selectedTournament]);
 
+  const selectedEvent = tournaments.find(tournament => tournament.id === selectedTournament);
+
   return <>
-    <h1>Tournament &amp; Matchup Statistics</h1>
-    <p className="subtitle">Explore tournament standings and how deck archetypes perform against each other.</p>
-    
+    <div className="page-heading">
+      <h1>Tournament statistics</h1>
+      <p className="subtitle">Final standings and head-to-head archetype results.</p>
+    </div>
+
     {loading && <p className="notice" role="status">Loading tournaments…</p>}
-    {error && <p className="notice">Error loading data: {error}</p>}
+    {error && <p className="notice notice-warning" role="status">Error loading data. {error}</p>}
 
     {tournaments.length > 0 && (
-      <div className="filters">
+      <div className="filters tournament-filter">
         <label>Select Tournament<select value={selectedTournament} onChange={e => setSelectedTournament(e.target.value)}>
-          {tournaments.map(t => <option key={t.id} value={t.id}>{t.name} ({t.date})</option>)}
+          {tournaments.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
         </select></label>
+        {selectedEvent && <p className="event-meta">{selectedEvent.format} · {formatEventDate(selectedEvent.date)} · {selectedEvent.player_count.toLocaleString()} players</p>}
       </div>
     )}
 
-    <div className="two-columns">
-      <Panel title="Final standings">
+    <div className="statistics-panels">
+      <Panel title="Matchup win rates" note="Completed matches between labeled decks">
+        {matchups.length > 0 ? (
+          <div className="table-scroll" role="region" aria-label="Matchup results" tabIndex={0}><table className="matchup-table">
+            <thead><tr><th>Archetype A</th><th>Archetype B</th><th className="numeric">Matches</th><th className="numeric">A wins</th><th className="numeric">B wins</th><th className="numeric">Draws</th><th className="numeric">Win rate A</th></tr></thead>
+            <tbody>{matchups.map(m => (
+              <tr key={JSON.stringify([m.archetype_a, m.archetype_b])}>
+                <td>{m.archetype_a}</td>
+                <td>{m.archetype_b}</td>
+                <td className="numeric">{m.matches_played}</td>
+                <td className="numeric">{m.wins_a}</td>
+                <td className="numeric">{m.wins_b}</td>
+                <td className="numeric">{m.draws}</td>
+                <td className="numeric"><span className="win-rate">{(m.win_rate_a * 100).toFixed(1)}%</span></td>
+              </tr>
+            ))}</tbody>
+          </table></div>
+        ) : (
+          <p className="empty">No matchup data available for this tournament.</p>
+        )}
+      </Panel>
+
+      <Panel title="Final standings" note={standings.length ? `${standings.length.toLocaleString()} players` : null}>
         {standings.length > 0 ? (
-          <div className="table-scroll"><table>
-            <thead><tr><th>Placement</th><th>Player</th><th>Deck</th><th>Archetype</th></tr></thead>
+          <div className="table-scroll standings-scroll" role="region" aria-label="Final standings table" tabIndex={0}><table className="standings-table">
+            <thead><tr><th>Place</th><th>Player</th><th>Deck</th><th>Archetype</th></tr></thead>
             <tbody>{standings.map((entry, idx) => (
               <tr key={idx}>
-                <td><strong>{entry.final_placement || '—'}</strong></td>
-                <td>{entry.player_name}</td>
+                <td><strong className="placement">{entry.final_placement || '—'}</strong></td>
+                <td><strong>{entry.player_name}</strong></td>
                 <td>{entry.deck_name}</td>
                 <td>{entry.archetype || '—'}</td>
               </tr>
@@ -337,26 +386,6 @@ function Statistics() {
         )}
       </Panel>
 
-      <Panel title="Matchup win rates">
-        {matchups.length > 0 ? (
-          <div className="table-scroll"><table>
-            <thead><tr><th>Archetype A</th><th>Archetype B</th><th>Matches</th><th>A Wins</th><th>B Wins</th><th>Draws</th><th>Win Rate A</th></tr></thead>
-            <tbody>{matchups.map((m, idx) => (
-              <tr key={idx}>
-                <td>{m.archetype_a}</td>
-                <td>{m.archetype_b}</td>
-                <td>{m.matches_played}</td>
-                <td>{m.wins_a}</td>
-                <td>{m.wins_b}</td>
-                <td>{m.draws}</td>
-                <td>{(m.win_rate_a * 100).toFixed(1)}%</td>
-              </tr>
-            ))}</tbody>
-          </table></div>
-        ) : (
-          <p className="empty">No matchup data available for this tournament.</p>
-        )}
-      </Panel>
     </div>
   </>;
 }
@@ -367,14 +396,19 @@ export default function App() {
   useEffect(() => { document.title = `${title} | MTG Tracker`; }, [title]);
   return <div className="app-shell">
     <a className="skip-link" href="#main-content">Skip to content</a>
-    <aside>
-      <div className="brand"><span className="brand-mark">M</span><div><strong>MTG Tracker</strong><small>Tournament analytics</small></div></div>
-      <p className="nav-label">Navigation</p>
-      <nav aria-label="Main navigation">{screens.map(([path, name]) => <Link key={path} to={path} className={title === name ? 'active' : ''} aria-current={title === name ? 'page' : undefined}>{name}</Link>)}</nav>
-      <p className="sidebar-note">Frontend implementation<br />Work in progress</p>
+    <aside className="sidebar">
+      <Link className="brand" to="/" aria-label="MTG Tracker home">
+        <span className="brand-mark" aria-hidden="true" />
+        <span><strong>MTG Tracker</strong><small>Tournament analytics</small></span>
+      </Link>
+      <nav aria-label="Main navigation">{screens.map(([path, name, icon]) => (
+        <Link key={path} to={path} className={title === name ? 'active' : ''} aria-current={title === name ? 'page' : undefined}>
+          <span className={`nav-icon nav-${icon}`} aria-hidden="true" />{name}
+        </Link>
+      ))}</nav>
     </aside>
     <div className="workspace">
-      <header><span>Magic: The Gathering / <strong>{title}</strong></span><span className="badge">Implementation preview</span></header>
+      <header className="workspace-header"><Link to="/">MTG Tracker</Link><span aria-hidden="true">/</span><span>{title}</span></header>
       <main id="main-content" key={pathname} tabIndex={-1}><Routes>
         <Route path="/" element={<Dashboard />} />
         <Route path="/decks" element={<DeckBrowser />} />
