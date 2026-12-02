@@ -111,7 +111,7 @@ function Dashboard() {
             <div className="share-bar" aria-hidden="true">{shareRows.map(({ name, percent, color }) => (
               <span key={name} style={{ width: `${percent}%`, backgroundColor: color }} />
             ))}</div>
-            <ul className="share-legend">{shareRows.map(({ name, percent, color }) => (
+            <ul className="share-legend" aria-label="Archetype shares" tabIndex={shareRows.length > 12 ? 0 : undefined}>{shareRows.map(({ name, percent, color }) => (
               <li className="meta-row" key={name}>
                 <span className="share-key" aria-hidden="true" style={{ backgroundColor: color }} />
                 <span>{name}</span><strong>{percent.toFixed(1)}%</strong>
@@ -349,7 +349,7 @@ function Statistics() {
     <div className="statistics-panels">
       <Panel title="Matchup win rates" note="Completed matches between labeled decks">
         {matchups.length > 0 ? (
-          <div className="table-scroll" role="region" aria-label="Matchup results" tabIndex={0}><table className="matchup-table">
+          <div className="table-scroll matchup-scroll" role="region" aria-label="Matchup results" tabIndex={0}><table className="matchup-table">
             <thead><tr><th>Archetype A</th><th>Archetype B</th><th className="numeric">Matches</th><th className="numeric">A wins</th><th className="numeric">B wins</th><th className="numeric">Draws</th><th className="numeric">Win rate A</th></tr></thead>
             <tbody>{matchups.map(m => (
               <tr key={JSON.stringify([m.archetype_a, m.archetype_b])}>

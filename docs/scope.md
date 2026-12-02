@@ -11,10 +11,10 @@ snapshot loads 1202 cards into the catalog tables, and the MTG_decklistcache
 importer loads events with players, decks, entries, placements, and
 deduplicated matches (Calgary Pioneer RC and Ottawa Standard RC so far).
 The dashboard summary, metagame share, database-wide deck search, and combined
-matchup rates are available. The curated label command covers the published
-Calgary top eight. Additional decks can be labeled by their source IDs.
+matchup rates are available. The curated label file covers all 378 Calgary decks.
+Decks from other events can be labeled by their source IDs.
 
-Broader archetype label coverage remains a follow-up.
+Archetype labels for additional events remain a follow-up.
 The [handoff](handoff.md) indexes the original implementation briefs.
 
 Authentication, community submissions, and deployment are outside the project scope.

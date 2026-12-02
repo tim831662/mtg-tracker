@@ -26,7 +26,8 @@ powershell -ExecutionPolicy Bypass -File .\setup.ps1
 
 The setup file installs dependencies, creates `.env`, starts PostgreSQL, creates
 or updates the tables, and loads two sample tournaments with six decks. Wait for
-**Setup complete**, then start the app below. You can rerun the setup command
+**Setup complete**. For the presentation, [load the Calgary demo data](#load-real-card-and-tournament-data)
+before starting the app. You can rerun the setup command
 if it stops with an error or after pulling updates. Existing `.env` settings
 and database records are preserved when rerunning setup.
 
@@ -48,7 +49,8 @@ npm run dev
 ```
 
 Open the URL Vite prints, usually **http://127.0.0.1:5173**.
-In **Deck Browser**, look for **Connected to the backend API**.
+For the Calgary demo, search for **Randall Litman** in Deck Browser and open
+his deck.
 API documentation is at http://127.0.0.1:8000/docs.
 
 Use these same commands each time you start the app. Stop each server with
@@ -75,23 +77,34 @@ powershell -ExecutionPolicy Bypass -File .\setup.ps1
 
 ## Load real card and tournament data
 
-Optional, after setup. The committed Scryfall snapshot fills the card catalog
-(1202 cards), and MTG_decklistcache event files add real tournaments. Import
-the catalog before events — decklists are matched to catalog cards by name:
+Run these commands after setup to load Calgary for the presentation. Import the
+Scryfall catalog first so the event importer can match decklist cards by name.
 
 ```powershell
 uv run python -m mtg_tracker.importers.scryfall import database/snapshots/scryfall-cards.json
 git clone https://github.com/fbettega/MTG_decklistcache data/mtg_decklistcache
-uv run python -m mtg_tracker.importers.decklistcache data/mtg_decklistcache/Tournaments/MTGmelee/2024/11/16/calgary-round-7-regional-championship-pioneer-124117-2024-11-16.json data/mtg_decklistcache/Tournaments/MTGmelee/2026/05/16/ottawa-round-12-regional-championship-standard-416522-2026-05-16.json
+uv run python -m mtg_tracker.importers.decklistcache data/mtg_decklistcache/Tournaments/MTGmelee/2024/11/16/calgary-round-7-regional-championship-pioneer-124117-2024-11-16.json
 uv run python -m mtg_tracker.importers.archetypes database/seeds/calgary_archetypes.json
 ```
 
-The data and label commands can be rerun safely. The label command fills missing
-archetypes for Calgary’s published top eight. Run just that command if the events
-are already loaded. See the card mapping rules and how the Calgary import and
-matchup rates were verified. [Schema integration](docs/schema-integration.md) ·
+The data and label commands can be rerun safely. If Calgary is already loaded,
+pull `main` and rerun only the final command to fill the missing archetype labels.
+
+A fresh demo database contains Calgary and the two sample tournaments. The
+Dashboard shows **3 tournaments**, **384 decklists**, and **1,578 completed
+matches**. Calgary Statistics shows Izzet Phoenix at **42.1% over 38 matches**
+against Rakdos Demons. [Schema integration](docs/schema-integration.md) ·
 [Import checks](database/queries/verify_calgary_rc.sql) ·
 [Matchup verification](docs/calgary-matchup-verification.md)
+
+### Optional Ottawa import
+
+After the catalog is loaded, add Ottawa if you want a second real event for
+decklists and standings.
+
+```powershell
+uv run python -m mtg_tracker.importers.decklistcache data/mtg_decklistcache/Tournaments/MTGmelee/2026/05/16/ottawa-round-12-regional-championship-standard-416522-2026-05-16.json
+```
 
 ## Current progress
 

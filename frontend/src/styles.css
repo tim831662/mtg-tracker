@@ -203,7 +203,8 @@ a.event-name:hover { color: var(--green); text-decoration: underline; }
 .meta-list { padding: 18px 20px; }
 .share-bar { display: flex; height: 9px; overflow: hidden; border-radius: 2px; background: var(--line); }
 .share-bar > span { display: block; }
-.share-legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 18px; list-style: none; margin: 15px 0 0; padding: 0; }
+.share-legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 18px; list-style: none; margin: 15px 0 0; padding: 0 8px 0 0; max-height: 225px; overflow-y: auto; }
+.share-legend:focus-visible { outline-offset: -2px; }
 .meta-row { display: grid; grid-template-columns: 7px minmax(0, 1fr) auto; gap: 7px; align-items: baseline; font-size: .78rem; }
 .share-key { display: block; align-self: center; width: 7px; height: 7px; border-radius: 1px; }
 .meta-row strong { color: var(--muted); font-variant-numeric: tabular-nums; font-size: .75rem; white-space: nowrap; }
@@ -261,8 +262,10 @@ tbody tr:hover, tbody tr:focus-within { background: #edf3e9; }
 .tournament-filter label { flex-grow: 1; }
 .matchup-table { min-width: 650px; }
 .matchup-table td:nth-child(-n + 2) { font-weight: 600; }
-.standings-scroll { max-height: 450px; overflow-y: auto; }
-.standings-scroll thead th { position: sticky; top: 0; z-index: 1; box-shadow: 0 1px var(--line); }
+.matchup-scroll, .standings-scroll { overflow-y: auto; }
+.matchup-scroll { max-height: 350px; }
+.standings-scroll { max-height: 450px; }
+:is(.matchup-scroll, .standings-scroll) thead th { position: sticky; top: 0; z-index: 2; box-shadow: 0 1px var(--line); }
 .standings-table { min-width: 530px; }
 .placement { display: inline-block; text-align: center; min-width: 27px; font-variant-numeric: tabular-nums; }
 
@@ -311,6 +314,7 @@ tbody tr:hover, tbody tr:focus-within { background: #edf3e9; }
     padding-inline: 11px;
   }
   .deck-table th:last-child, .matchup-table th:last-child { background: #ebeee4; }
+  .matchup-table th:last-child { z-index: 3; box-shadow: -1px 1px var(--line); }
   .deck-table tbody tr:nth-child(even) td:last-child,
   .matchup-table tbody tr:nth-child(even) td:last-child { background: #faf9f2; }
 }
