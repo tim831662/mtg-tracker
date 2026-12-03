@@ -4,7 +4,7 @@ import {
   getDashboardSummary, getDecks, getDeckDetail, getMatchupWinRates,
   getMetagame, getTournamentDetail, getTournaments,
 } from './api.js';
-import { exampleTournamentNames, sampleDecks, sampleEvents, sampleMeta } from './sampleData.js';
+import { additionalTournamentNames, sampleDecks, sampleEvents, sampleMeta } from './sampleData.js';
 
 const screens = [
   ['/', 'Dashboard', 'overview'], ['/decks', 'Deck Browser', 'decks'],
@@ -15,6 +15,7 @@ const eventDate = new Intl.DateTimeFormat(undefined, {
   month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC',
 });
 const demoEvents = sampleEvents.map(([name, date, player_count]) => ({ name, date, player_count }));
+const listedTournamentPrefix = 'listed:';
 const seriesColors = ['#3b654f', '#ad7648', '#527683', '#76678d', '#697540', '#a05851'];
 const deckMetadata = [['player', 'Player'], ['event', 'Event'], ['record', 'Record'], ['finish', 'Finish']];
 
@@ -272,10 +273,10 @@ function Statistics() {
   const { state } = useLocation();
   const [tournaments, setTournaments] = useState([]);
   const [selectedTournament, setSelectedTournament] = useState(state?.tournamentId || '');
-  const [standings, setStandings] = useState([]);
-  const [matchups, setMatchups] = useState([]);
+  const [results, setResults] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const isUnloadedTournament = selectedTournament.startsWith(listedTournamentPrefix);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -300,7 +301,7 @@ function Statistics() {
   }, [state?.tournamentId]);
 
   useEffect(() => {
-    if (!selectedTournament) return;
+    if (!selectedTournament || isUnloadedTournament) return;
 
     const controller = new AbortController();
     let active = true;
@@ -312,21 +313,28 @@ function Statistics() {
     ])
       .then(([tournamentData, matchupData]) => {
         if (!active) return;
-        setStandings(tournamentData.standings || []);
-        setMatchups(matchupData.items || []);
+        setResults({
+          tournamentId: selectedTournament,
+          standings: tournamentData.standings || [],
+          matchups: matchupData.items || [],
+        });
       })
       .catch(err => {
         if (!active) return;
         setError(err.message);
-        setStandings([]);
-        setMatchups([]);
+        setResults(null);
       })
       .finally(() => clearTimeout(timeout));
 
     return () => { active = false; clearTimeout(timeout); controller.abort(); };
-  }, [selectedTournament]);
+  }, [selectedTournament, isUnloadedTournament]);
 
   const selectedEvent = tournaments.find(tournament => tournament.id === selectedTournament);
+  const loadedNames = new Set(tournaments.map(tournament => tournament.name.trim().toLowerCase()));
+  const unimportedNames = additionalTournamentNames.filter(name => !loadedNames.has(name.toLowerCase()));
+  const { standings, matchups } = results?.tournamentId === selectedTournament
+    ? results
+    : { standings: [], matchups: [] };
 
   return <>
     <div className="page-heading">
@@ -339,19 +347,20 @@ function Statistics() {
 
     {tournaments.length > 0 && (
       <div className="filters tournament-filter">
-        <label>Select Tournament<select value={selectedTournament} onChange={e => setSelectedTournament(e.target.value)}>
-          <optgroup label="Loaded events">
-            {tournaments.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </optgroup>
-          <optgroup label="Example events" disabled>
-            {exampleTournamentNames.map(name => <option key={name}>{name}</option>)}
-          </optgroup>
+        <label>Select Tournament<select value={selectedTournament} onChange={e => {
+          setError('');
+          setSelectedTournament(e.target.value);
+        }}>
+          {tournaments.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+          {unimportedNames.map(name => <option key={name} value={`${listedTournamentPrefix}${name}`}>{name}</option>)}
         </select></label>
         {selectedEvent && <p className="event-meta">{selectedEvent.format} · {formatEventDate(selectedEvent.date)} · {selectedEvent.player_count.toLocaleString()} players</p>}
       </div>
     )}
 
-    <div className="statistics-panels">
+    {isUnloadedTournament && <p className="notice" role="status">Results haven’t been imported for this tournament.</p>}
+
+    {!isUnloadedTournament && <div className="statistics-panels">
       <Panel title="Matchup win rates" note="Completed matches between labeled decks">
         {matchups.length > 0 ? (
           <div className="table-scroll matchup-scroll" role="region" aria-label="Matchup results" tabIndex={0}><table className="matchup-table">
@@ -391,7 +400,7 @@ function Statistics() {
         )}
       </Panel>
 
-    </div>
+    </div>}
   </>;
 }
 
