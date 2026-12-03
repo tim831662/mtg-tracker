@@ -4,7 +4,7 @@ import {
   getDashboardSummary, getDecks, getDeckDetail, getMatchupWinRates,
   getMetagame, getTournamentDetail, getTournaments,
 } from './api.js';
-import { sampleDecks, sampleEvents, sampleMeta } from './sampleData.js';
+import { exampleTournamentNames, sampleDecks, sampleEvents, sampleMeta } from './sampleData.js';
 
 const screens = [
   ['/', 'Dashboard', 'overview'], ['/decks', 'Deck Browser', 'decks'],
@@ -340,7 +340,12 @@ function Statistics() {
     {tournaments.length > 0 && (
       <div className="filters tournament-filter">
         <label>Select Tournament<select value={selectedTournament} onChange={e => setSelectedTournament(e.target.value)}>
-          {tournaments.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+          <optgroup label="Loaded events">
+            {tournaments.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </optgroup>
+          <optgroup label="Example events" disabled>
+            {exampleTournamentNames.map(name => <option key={name}>{name}</option>)}
+          </optgroup>
         </select></label>
         {selectedEvent && <p className="event-meta">{selectedEvent.format} · {formatEventDate(selectedEvent.date)} · {selectedEvent.player_count.toLocaleString()} players</p>}
       </div>

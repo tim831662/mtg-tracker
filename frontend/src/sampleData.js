@@ -17,3 +17,14 @@ export const sampleEvents = [
   ['City Championship', 'Sep 27, 2026', 64],
   ['Weekend Challenge', 'Sep 20, 2026', 72],
 ];
+
+export const exampleTournamentNames = [
+  'Atlanta Modern Open',
+  'Boston Standard Cup',
+  'Chicago Pioneer Championship',
+  'Denver Modern Challenge',
+  'Montreal Standard Open',
+  'Portland Pioneer Open',
+  'Seattle Modern Cup',
+  'Toronto Standard Championship',
+];
